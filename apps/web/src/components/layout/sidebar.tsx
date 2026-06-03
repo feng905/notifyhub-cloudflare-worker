@@ -17,8 +17,8 @@ import { useState } from "react";
 
 const navItems = [
   { href: "/dashboard", label: "仪表盘", icon: LayoutDashboard },
-  { href: "/channels", label: "渠道管理", icon: Radio },
   { href: "/tasks", label: "通知任务", icon: Bell },
+  { href: "/channels", label: "渠道管理", icon: Radio },
   { href: "/profile", label: "个人设置", icon: User },
 ];
 

@@ -1,0 +1,48 @@
+# ============================================================
+# NotifyHub Worker - Wrangler 配置模板
+# ============================================================
+#
+# 使用方式:
+#   deploy.sh      → 生成 wrangler.online.toml (线上部署)
+#   deploy.local.sh → 生成 wrangler.local.toml  (本地开发)
+#
+# 占位符说明:
+#   {{VAR}}        → 必填，脚本会从环境变量或交互式输入获取
+#   {{{SECRET}}}   → 敏感信息，线上通过 wrangler secret 管理
+#
+# ============================================================
+
+name = "{{WORKER_NAME}}"
+main = "src/index.ts"
+compatibility_date = "2024-06-20"
+account_id = "{{CLOUDFLARE_ACCOUNT_ID}}"
+
+[vars]
+JWT_SECRET = "{{JWT_SECRET}}"
+ADMIN_EMAIL = "{{ADMIN_EMAIL}}"
+ADMIN_PASSWORD = "{{ADMIN_PASSWORD}}"
+RESEND_FROM_EMAIL = "{{RESEND_FROM_EMAIL}}"
+RESEND_FROM_NAME = "{{RESEND_FROM_NAME}}"
+APP_URL = "{{APP_URL}}"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "{{D1_DATABASE_NAME}}"
+database_id = "{{D1_DATABASE_ID}}"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "{{KV_NAMESPACE_ID}}"
+
+[[queues.producers]]
+binding = "NOTIFICATION_QUEUE"
+queue = "{{QUEUE_NAME}}"
+
+[[queues.consumers]]
+queue = "{{QUEUE_NAME}}"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+
+[triggers]
+crons = ["* * * * *"]
