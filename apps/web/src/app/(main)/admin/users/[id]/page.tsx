@@ -1,5 +1,7 @@
 "use client";
 
+export function generateStaticParams() { return []; }
+
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

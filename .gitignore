@@ -4,6 +4,17 @@ dist/
 .wrangler/
 .env
 .env.local
+.env.online
 *.log
 .DS_Store
 .next/
+.vercel
+
+# Generated config from deploy scripts
+apps/worker/wrangler.online.toml
+apps/worker/wrangler.local.toml
+.deploy.state
+.deploy.local.state
+
+# Built frontend assets (copied from apps/web/out)
+apps/worker/.assets/

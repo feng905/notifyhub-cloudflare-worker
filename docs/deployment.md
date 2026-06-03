@@ -432,7 +432,7 @@ npx wrangler secret put ADMIN_PASSWORD
 生成安全的 JWT_SECRET：
 
 ```bash
-openssl rand -hex 32
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 # 输出类似：a1b2c3d4e5f6...（64 字符 hex）
 ```
 

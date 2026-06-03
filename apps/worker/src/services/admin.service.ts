@@ -29,6 +29,13 @@ export const AdminService = {
           .bind(id, c.ADMIN_EMAIL, passwordHash)
           .run();
 
+        // 同步管理员邮箱到 system_settings 表
+        await c.DB.prepare(
+          "INSERT OR REPLACE INTO system_settings (key, value, description, updated_at) VALUES (?, ?, ?, datetime('now'))"
+        )
+          .bind('admin_email', c.ADMIN_EMAIL, '管理员邮箱（Worker 启动时同步）')
+          .run();
+
         console.log(`默认管理员已创建: ${c.ADMIN_EMAIL}`);
       }
     } catch (err) {

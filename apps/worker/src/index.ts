@@ -70,9 +70,9 @@ app.route('/api/channels', channelsRoutes);
 app.route('/api/tasks', tasksRoutes);
 app.route('/api/admin', adminRoutes);
 
-// 404 处理
-app.notFound((c) => {
-  return c.json({ code: 404, data: null, message: '接口不存在' }, 404);
+// 404 — 委托给静态资源（SPA fallback）
+app.notFound(async (c) => {
+  return c.env.ASSETS.fetch(c.req.raw);
 });
 
 export default {

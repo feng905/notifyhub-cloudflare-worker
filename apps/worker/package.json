@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev --test-scheduled",
+    "dev": "wrangler dev --test-scheduled --config wrangler.local.toml",
     "deploy": "wrangler deploy",
     "db:migrate": "wrangler d1 execute NOTIFYHUB_DB --file=../../packages/db/migrations/0001_initial.sql",
     "db:seed": "wrangler d1 execute NOTIFYHUB_DB --file=../../packages/db/migrations/seed.sql"

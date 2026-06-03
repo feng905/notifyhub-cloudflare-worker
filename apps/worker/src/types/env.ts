@@ -2,6 +2,7 @@
  * Cloudflare Workers Bindings 类型定义
  */
 export type Bindings = {
+  ASSETS: Fetcher;
   DB: D1Database;
   KV: KVNamespace;
   NOTIFICATION_QUEUE: Queue;
