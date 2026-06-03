@@ -141,7 +141,7 @@ export const TaskService = {
     const enabled = data.enabled !== undefined ? (data.enabled ? 1 : 0) : 1;
 
     // 如果任务 disabled，next_run_at 设为远未来
-    const nextRunAt = enabled ? schedule.nextRunAt : '2099-12-31T23:59:59.000Z';
+    const nextRunAt = enabled ? schedule.nextRunAt : '2099-12-31 23:59:59';
 
     await c.DB.prepare(
       `INSERT INTO notification_tasks (id, user_id, channel_id, name, content, schedule_type, schedule_config, cron_expression, timezone, next_run_at, enabled, created_at, updated_at)
@@ -265,7 +265,7 @@ export const TaskService = {
       params.push(data.enabled ? 1 : 0);
       if (!data.enabled) {
         // 禁用时将 next_run_at 设为远未来，避免被调度器拾取
-        nextRunAt = '2099-12-31T23:59:59.000Z';
+        nextRunAt = '2099-12-31 23:59:59';
       } else if (nextRunAt === null) {
         // 启用时且没有因 schedule 变化而重新计算，则重新计算 next_run_at
         const effectiveScheduleConfig = data.scheduleConfig || safeJsonParse<ScheduleConfig>(task.schedule_config) || ({} as ScheduleConfig);

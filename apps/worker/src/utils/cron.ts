@@ -63,10 +63,19 @@ export function generateCronExpression(type: ScheduleType, config: ScheduleConfi
 }
 
 /**
+ * 将 Date 对象转为 SQLite datetime 格式 (YYYY-MM-DD HH:MM:SS)
+ * SQLite 的 datetime('now') 返回此格式，必须保持一致才能正确比较
+ */
+function toSqliteDatetime(date: Date): string {
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
+}
+
+/**
  * 计算下次执行时间
  * @param cronExpression cron 表达式
  * @param timezone 时区
- * @returns ISO 8601 UTC 时间字符串
+ * @returns SQLite datetime 格式的 UTC 时间字符串
  */
 export function calculateNextRunAt(cronExpression: string, timezone: string = 'Asia/Shanghai'): string {
   try {
@@ -75,7 +84,7 @@ export function calculateNextRunAt(cronExpression: string, timezone: string = 'A
       currentDate: new Date(),
     });
     const next = interval.next();
-    return next.toISOString();
+    return toSqliteDatetime(next.toDate());
   } catch (err) {
     throw new Error(`无效的 cron 表达式: ${cronExpression}, 错误: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -84,6 +93,7 @@ export function calculateNextRunAt(cronExpression: string, timezone: string = 'A
 /**
  * 计算后续下次执行时间（用于执行后更新 next_run_at）
  * 排除当前时间点，获取下一个未来时间
+ * @returns SQLite datetime 格式的 UTC 时间字符串
  */
 export function calculateSubsequentRunAt(cronExpression: string, timezone: string = 'Asia/Shanghai'): string {
   try {
@@ -95,7 +105,7 @@ export function calculateSubsequentRunAt(cronExpression: string, timezone: strin
       currentDate: futureDate,
     });
     const next = interval.next();
-    return next.toISOString();
+    return toSqliteDatetime(next.toDate());
   } catch (err) {
     throw new Error(`计算下次执行时间失败: ${err instanceof Error ? err.message : String(err)}`);
   }

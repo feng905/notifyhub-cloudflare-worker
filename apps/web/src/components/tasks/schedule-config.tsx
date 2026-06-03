@@ -73,7 +73,7 @@ export function ScheduleConfigForm({
             <SelectContent>
               {Array.from({ length: 24 }, (_, i) => (
                 <SelectItem key={i} value={String(i)}>
-                  {String(i).padStart(2, "0")}:00
+                  {String(i).padStart(2, "0")}时
                 </SelectItem>
               ))}
             </SelectContent>
@@ -89,9 +89,9 @@ export function ScheduleConfigForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
+              {Array.from({ length: 60 }, (_, i) => i).map((m) => (
                 <SelectItem key={m} value={String(m)}>
-                  :{String(m).padStart(2, "0")}
+                  {String(m).padStart(2, "0")}分
                 </SelectItem>
               ))}
             </SelectContent>

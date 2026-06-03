@@ -37,6 +37,37 @@ export const AdminService = {
   },
 
   /**
+   * 创建用户
+   */
+  async createUser(
+    c: AppEnv['Bindings'],
+    data: { email: string; password: string; nickname?: string; role?: string }
+  ): Promise<{ code: number; message: string; data?: { id: string } }> {
+    // 检查邮箱是否已存在
+    const existing = await c.DB.prepare('SELECT id FROM users WHERE email = ?')
+      .bind(data.email)
+      .first();
+
+    if (existing) {
+      return { code: ErrorCodes.EMAIL_ALREADY_EXISTS, message: '该邮箱已被注册' };
+    }
+
+    const id = generateId();
+    const passwordHash = await hashPassword(data.password);
+    const nickname = data.nickname || data.email.split('@')[0];
+    const role = data.role || 'user';
+
+    await c.DB.prepare(
+      `INSERT INTO users (id, email, password_hash, nickname, role, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'active', datetime('now'), datetime('now'))`
+    )
+      .bind(id, data.email, passwordHash, nickname, role)
+      .run();
+
+    return { code: ErrorCodes.SUCCESS, message: '创建成功', data: { id } };
+  },
+
+  /**
    * 获取用户列表（分页）
    */
   async listUsers(
@@ -159,19 +190,19 @@ export const AdminService = {
   async getSettings(c: AppEnv['Bindings']): Promise<{
     code: number;
     message: string;
-    data?: Record<string, unknown>;
+    data?: Record<string, string>;
   }> {
-    const results = await c.DB.prepare('SELECT key, value, description FROM system_settings')
-      .all<{ key: string; value: string; description: string }>();
+    const results = await c.DB.prepare('SELECT key, value FROM system_settings')
+      .all<{ key: string; value: string }>();
 
-    const settings: Record<string, { value: string; description: string }> = {};
+    const settings: Record<string, string> = {};
     for (const row of results.results || []) {
       // 敏感值脱敏
       let value = row.value;
       if (row.key === 'resend_api_key' && value) {
         value = maskSecret(value, 4);
       }
-      settings[row.key] = { value, description: row.description || '' };
+      settings[row.key] = value;
     }
 
     return { code: ErrorCodes.SUCCESS, message: '获取成功', data: settings };

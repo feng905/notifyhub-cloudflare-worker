@@ -26,10 +26,11 @@ export async function handleCron(env: AppEnv['Bindings']): Promise<void> {
 
   try {
     // 查询所有到期任务
+    // 使用 REPLACE 处理 ISO 8601 格式(T/Z)和 SQLite datetime 格式(空格)的兼容
     const results = await env.DB.prepare(
       `SELECT id, user_id, channel_id, name, content, schedule_type, schedule_config, cron_expression, timezone
        FROM notification_tasks
-       WHERE enabled = 1 AND next_run_at <= datetime('now')`
+       WHERE enabled = 1 AND REPLACE(REPLACE(next_run_at, 'T', ' '), 'Z', '') <= datetime('now')`
     ).all<DueTask>();
 
     const dueTasks = results.results || [];

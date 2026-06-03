@@ -32,7 +32,7 @@ import { useToast } from "@/lib/hooks";
 import api from "@/lib/api";
 import type { User, UserRole, UserStatus, PaginatedData } from "@/types";
 import { formatDate } from "@/lib/utils";
-import { Search, Shield, Loader2 } from "lucide-react";
+import { Search, Shield, Loader2, UserPlus } from "lucide-react";
 import { useState, useEffect } from "react";
 
 export function UserTable() {
@@ -56,6 +56,14 @@ export function UserTable() {
   const [resetUser, setResetUser] = useState<User | null>(null);
   const [resetNewPassword, setResetNewPassword] = useState("");
   const [resetSaving, setResetSaving] = useState(false);
+
+  // Create user dialog
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createEmail, setCreateEmail] = useState("");
+  const [createPassword, setCreatePassword] = useState("");
+  const [createNickname, setCreateNickname] = useState("");
+  const [createRole, setCreateRole] = useState<UserRole>("user");
+  const [createSaving, setCreateSaving] = useState(false);
 
   const fetchUsers = async () => {
     try {
@@ -129,6 +137,42 @@ export function UserTable() {
     }
   };
 
+  const handleCreateUser = async () => {
+    if (!createEmail || !createPassword) {
+      toast({ variant: "destructive", title: "请填写邮箱和密码" });
+      return;
+    }
+    if (createPassword.length < 8) {
+      toast({ variant: "destructive", title: "密码至少8位" });
+      return;
+    }
+    setCreateSaving(true);
+    try {
+      await api.post("/api/admin/users", {
+        email: createEmail,
+        password: createPassword,
+        nickname: createNickname || undefined,
+        role: createRole,
+      });
+      toast({ title: "创建成功" });
+      setCreateOpen(false);
+      setCreateEmail("");
+      setCreatePassword("");
+      setCreateNickname("");
+      setCreateRole("user");
+      fetchUsers();
+    } catch (err: unknown) {
+      const error = err as { response?: { data?: { message?: string } } };
+      toast({
+        variant: "destructive",
+        title: "创建失败",
+        description: error.response?.data?.message || "请稍后重试",
+      });
+    } finally {
+      setCreateSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Filters */}
@@ -162,6 +206,10 @@ export function UserTable() {
             <SelectItem value="disabled">禁用</SelectItem>
           </SelectContent>
         </Select>
+        <Button onClick={() => setCreateOpen(true)}>
+          <UserPlus className="mr-2 h-4 w-4" />
+          创建用户
+        </Button>
       </div>
 
       {/* Table */}
@@ -307,6 +355,68 @@ export function UserTable() {
             </Button>
             <Button variant="destructive" onClick={handleResetPassword} disabled={resetSaving || resetNewPassword.length < 8}>
               {resetSaving ? "重置中..." : "确认重置"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create User Dialog */}
+      <Dialog open={createOpen} onOpenChange={(open) => { if (!open) { setCreateOpen(false); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>创建用户</DialogTitle>
+            <DialogDescription>手动创建新用户账号</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="createEmail">邮箱 *</Label>
+              <Input
+                id="createEmail"
+                type="email"
+                placeholder="user@example.com"
+                value={createEmail}
+                onChange={(e) => setCreateEmail(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="createPassword">密码 *</Label>
+              <Input
+                id="createPassword"
+                type="password"
+                placeholder="至少8位"
+                value={createPassword}
+                onChange={(e) => setCreatePassword(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="createNickname">昵称</Label>
+              <Input
+                id="createNickname"
+                type="text"
+                placeholder="可选，默认取邮箱前缀"
+                value={createNickname}
+                onChange={(e) => setCreateNickname(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>角色</Label>
+              <Select value={createRole} onValueChange={(v) => setCreateRole(v as UserRole)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="user">普通用户</SelectItem>
+                  <SelectItem value="admin">管理员</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleCreateUser} disabled={createSaving || !createEmail || !createPassword || createPassword.length < 8}>
+              {createSaving ? "创建中..." : "创建"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -17,6 +17,14 @@ admin.use('*', rbacMiddleware);
 // 写操作记录审计日志
 admin.use('*', auditMiddleware);
 
+/** 创建用户 schema */
+const createUserSchema = z.object({
+  email: z.string().email('邮箱格式不正确'),
+  password: z.string().min(8, '密码至少8位').max(32, '密码最长32位'),
+  nickname: z.string().min(1, '昵称不能为空').max(20, '昵称最长20字符').optional(),
+  role: z.enum(['admin', 'user']).optional(),
+});
+
 /** 更新用户 schema */
 const updateUserSchema = z.object({
   role: z.enum(['admin', 'user']).optional(),
@@ -26,6 +34,26 @@ const updateUserSchema = z.object({
 
 /** 更新设置 schema */
 const updateSettingsSchema = z.record(z.string(), z.string());
+
+/**
+ * POST /api/admin/users - 创建用户
+ */
+admin.post('/users', zValidator('json', createUserSchema), async (c) => {
+  const body = c.req.valid('json');
+
+  const result = await AdminService.createUser(c.env, {
+    email: body.email,
+    password: body.password,
+    nickname: body.nickname,
+    role: body.role,
+  });
+
+  if (result.code !== ErrorCodes.SUCCESS) {
+    return c.json(error(result.code, result.message), 400);
+  }
+
+  return c.json(success(null, result.message), 201);
+});
 
 /**
  * GET /api/admin/users - 获取用户列表

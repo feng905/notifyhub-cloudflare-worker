@@ -93,11 +93,11 @@ export default function AuditLogsPage() {
                     <TableCell className="whitespace-nowrap">
                       {formatDate(log.createdAt)}
                     </TableCell>
-                    <TableCell>{log.userEmail}</TableCell>
+                    <TableCell>{log.userEmail || log.userId}</TableCell>
                     <TableCell>{log.action}</TableCell>
                     <TableCell>{log.resourceType}</TableCell>
                     <TableCell className="max-w-xs truncate">
-                      {log.detail}
+                      {log.detail ? (typeof log.detail === 'string' ? log.detail : JSON.stringify(log.detail)) : '-'}
                     </TableCell>
                   </TableRow>
                 ))}
