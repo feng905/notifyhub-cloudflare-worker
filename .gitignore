@@ -13,6 +13,7 @@ dist/
 # Generated config from deploy scripts
 apps/worker/wrangler.online.toml
 apps/worker/wrangler.local.toml
+apps/worker/wrangler.toml
 .deploy.state
 .deploy.local.state
 
