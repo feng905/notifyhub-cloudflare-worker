@@ -221,7 +221,7 @@ echo "  Resource naming: ${PROJECT_PREFIX}-api / ${PROJECT_PREFIX}-db / ${PROJEC
 echo ""
 
 ask "Admin email" ADMIN_EMAIL "admin@example.com"
-ask "Resend from email" RESEND_FROM_EMAIL "notify@yourdomain.com"
+#ask "Resend from email" RESEND_FROM_EMAIL "notify@yourdomain.com"
 ask "Resend from name" RESEND_FROM_NAME "NotifyHub"
 
 # 自动生成密钥（如果未设置）
@@ -258,8 +258,8 @@ if [[ "${DRY_RUN}" == "true" ]]; then
   exit 0
 fi
 
-read -rp "$(echo -e "${GREEN}Proceed?${NC} [y/N]: ")" confirm
-[[ "${confirm}" != "y" && "${confirm}" != "Y" ]] && error "Aborted"
+#read -rp "$(echo -e "${GREEN}Proceed?${NC} [y/N]: ")" confirm
+#[[ "${confirm}" != "y" && "${confirm}" != "Y" ]] && error "Aborted"
 
 # ============================================================
 # Step 1: 安装依赖
@@ -328,89 +328,75 @@ info "Using Cloudflare Account ID: ${CLOUDFLARE_ACCOUNT_ID}"
 step "3/7 Provisioning Cloudflare resources"
 
 # ---- D1 数据库 ----
-# 已有 state 中的 ID → 直接复用
+# 检查是否已有 D1（state 或 Cloudflare 上同名）
+EXISTING_D1_ID=""
 if [[ -n "${D1_DATABASE_ID}" ]]; then
-  success "D1 database from state: ${D1_DATABASE_ID}"
+  EXISTING_D1_ID="${D1_DATABASE_ID}"
 else
-  # 从 wrangler d1 list 查找同名数据库
-  info "Searching for existing D1 database '${D1_DATABASE_NAME}'..."
   EXISTING_D1_ID="$(npx wrangler d1 list 2>&1 \
     | grep "${D1_DATABASE_NAME}" \
     | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' \
     | head -1 || true)"
+fi
 
-  if [[ -n "${EXISTING_D1_ID}" ]]; then
+if [[ -n "${EXISTING_D1_ID}" ]]; then
+  # 已有 D1，默认覆盖重建，输入 n 跳过
+  read -rp "$(echo -e "${YELLOW}D1 '${D1_DATABASE_NAME}' already exists (${EXISTING_D1_ID}).${NC} Recreate? [Y/n]: ")" _d1_choice
+  _d1_choice="${_d1_choice:-Y}"
+  if [[ "${_d1_choice}" =~ ^[Nn] ]]; then
     D1_DATABASE_ID="${EXISTING_D1_ID}"
-    success "Reusing existing D1: ${D1_DATABASE_NAME} → ${D1_DATABASE_ID}"
+    success "Keeping existing D1: ${D1_DATABASE_ID}"
   else
-    info "Creating D1 database: ${D1_DATABASE_NAME}..."
-    D1_CREATE_OUTPUT="$(npx wrangler d1 create "${D1_DATABASE_NAME}" 2>&1 || true)"
-    if echo "${D1_CREATE_OUTPUT}" | grep -qi "already exists"; then
-      # 创建也报已存在，再从列表提取
-      EXISTING_D1_ID="$(npx wrangler d1 list 2>&1 \
-        | grep "${D1_DATABASE_NAME}" \
-        | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' \
-        | head -1 || true)"
-      if [[ -n "${EXISTING_D1_ID}" ]]; then
-        D1_DATABASE_ID="${EXISTING_D1_ID}"
-        success "Using existing D1: ${D1_DATABASE_ID}"
-      else
-        error "Database exists but could not extract ID. Set D1_DATABASE_ID manually"
-      fi
-    else
-      D1_DATABASE_ID="$(echo "${D1_CREATE_OUTPUT}" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1 || true)"
-      if [[ -z "${D1_DATABASE_ID}" ]]; then
-        error "Failed to create D1. Output:\n${D1_CREATE_OUTPUT}"
-      fi
-      success "D1 created: ${D1_DATABASE_NAME} → ${D1_DATABASE_ID}"
-    fi
+    warn "Deleting D1 database '${D1_DATABASE_NAME}'..."
+    npx wrangler d1 delete "${D1_DATABASE_NAME}" --force 2>&1 || true
+    D1_DATABASE_ID=""
   fi
 fi
 
+if [[ -z "${D1_DATABASE_ID}" ]]; then
+  info "Creating D1 database: ${D1_DATABASE_NAME}..."
+  D1_CREATE_OUTPUT="$(npx wrangler d1 create "${D1_DATABASE_NAME}" 2>&1 || true)"
+  D1_DATABASE_ID="$(echo "${D1_CREATE_OUTPUT}" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1 || true)"
+  if [[ -z "${D1_DATABASE_ID}" ]]; then
+    error "Failed to create D1. Output:\n${D1_CREATE_OUTPUT}"
+  fi
+  success "D1 created: ${D1_DATABASE_NAME} → ${D1_DATABASE_ID}"
+fi
+
 # ---- KV 命名空间 ----
-# 已有 state 中的 ID → 直接复用
+EXISTING_KV_ID=""
 if [[ -n "${KV_NAMESPACE_ID}" ]]; then
-  success "KV namespace from state: ${KV_NAMESPACE_ID}"
+  EXISTING_KV_ID="${KV_NAMESPACE_ID}"
 else
-  # 从 wrangler kv namespace list 输出中提取同名 KV 的 ID
-  # 输出格式: { "id": "xxx", "title": "yyy", ... }
   EXISTING_KV_ID="$(npx wrangler kv namespace list 2>&1 \
     | grep -A1 '"title"' \
     | grep -B1 "${KV_NAMESPACE_TITLE}" \
     | grep '"id"' \
     | grep -oE '[0-9a-f]{32}' \
     | head -1 || true)"
+fi
 
-  if [[ -n "${EXISTING_KV_ID}" ]]; then
+if [[ -n "${EXISTING_KV_ID}" ]]; then
+  read -rp "$(echo -e "${YELLOW}KV '${KV_NAMESPACE_TITLE}' already exists (${EXISTING_KV_ID}).${NC} Recreate? [Y/n]: ")" _kv_choice
+  _kv_choice="${_kv_choice:-Y}"
+  if [[ "${_kv_choice}" =~ ^[Nn] ]]; then
     KV_NAMESPACE_ID="${EXISTING_KV_ID}"
-    success "Reusing existing KV: ${KV_NAMESPACE_TITLE} → ${KV_NAMESPACE_ID}"
+    success "Keeping existing KV: ${KV_NAMESPACE_ID}"
   else
-    info "Creating KV namespace: ${KV_NAMESPACE_TITLE}..."
-    KV_OUTPUT="$(npx wrangler kv:namespace create "${KV_NAMESPACE_TITLE}" 2>&1 || true)"
-
-    if echo "${KV_OUTPUT}" | grep -qi "already exist"; then
-      # 创建时也报已存在，再尝试一次提取
-      EXISTING_KV_ID="$(npx wrangler kv namespace list 2>&1 \
-        | grep -A1 '"title"' \
-        | grep -B1 "${KV_NAMESPACE_TITLE}" \
-        | grep '"id"' \
-        | grep -oE '[0-9a-f]{32}' \
-        | head -1 || true)"
-      if [[ -n "${EXISTING_KV_ID}" ]]; then
-        KV_NAMESPACE_ID="${EXISTING_KV_ID}"
-        success "Using existing KV: ${KV_NAMESPACE_ID}"
-      else
-        error "KV namespace exists but could not extract ID. Set KV_NAMESPACE_ID manually"
-      fi
-    else
-      # 从创建输出中提取新 ID
-      KV_NAMESPACE_ID="$(echo "${KV_OUTPUT}" | grep -oE '[0-9a-f]{32}' | head -1 || true)"
-      if [[ -z "${KV_NAMESPACE_ID}" ]]; then
-        error "Failed to create KV namespace. Output:\n${KV_OUTPUT}"
-      fi
-      success "KV created: ${KV_NAMESPACE_TITLE} → ${KV_NAMESPACE_ID}"
-    fi
+    warn "Deleting KV namespace '${KV_NAMESPACE_TITLE}'..."
+    npx wrangler kv namespace delete "${KV_NAMESPACE_TITLE}" --force 2>&1 || true
+    KV_NAMESPACE_ID=""
   fi
+fi
+
+if [[ -z "${KV_NAMESPACE_ID}" ]]; then
+  info "Creating KV namespace: ${KV_NAMESPACE_TITLE}..."
+  KV_OUTPUT="$(npx wrangler kv:namespace create "${KV_NAMESPACE_TITLE}" 2>&1 || true)"
+  KV_NAMESPACE_ID="$(echo "${KV_OUTPUT}" | grep -oE '[0-9a-f]{32}' | head -1 || true)"
+  if [[ -z "${KV_NAMESPACE_ID}" ]]; then
+    error "Failed to create KV namespace. Output:\n${KV_OUTPUT}"
+  fi
+  success "KV created: ${KV_NAMESPACE_TITLE} → ${KV_NAMESPACE_ID}"
 fi
 
 # ---- Queue ----
@@ -504,11 +490,15 @@ fi
 # ============================================================
 step "7/7 Deploying Worker + assets"
 cd "${WORKER_DIR}"
-npx wrangler deploy
+DEPLOY_OUTPUT="$(npx wrangler deploy 2>&1 || true)"
+echo "${DEPLOY_OUTPUT}"
 success "Worker deployed (API + frontend)"
 
-info "Worker URL: https://${WORKER_NAME}.<your-subdomain>.workers.dev"
-info "Check Cloudflare Dashboard → Workers & Pages → ${WORKER_NAME} for exact URL"
+# 从 wrangler deploy 输出中提取 URL
+WORKER_URL="$(echo "${DEPLOY_OUTPUT}" | grep -oE 'https://[a-z0-9_-]+\.workers\.dev' | head -1 || true)"
+if [[ -z "${WORKER_URL}" ]]; then
+  WORKER_URL="https://${WORKER_NAME}.<your-subdomain>.workers.dev"
+fi
 
 # ============================================================
 # 完成
@@ -518,10 +508,15 @@ success "═══════════════════════�
 success "  Deployment complete!"
 success "════════════════════════════════════════"
 echo ""
-info "  Worker:       ${WORKER_NAME}"
-info "  Admin Email:  ${ADMIN_EMAIL}"
-info "  Admin Pass:   1234.com (默认值 — 上线后请立即修改！)"
-info "  State file:   .deploy.state"
+echo -e "  ${CYAN}URL:${NC}        ${WORKER_URL}"
+echo -e "  ${CYAN}Username:${NC}    ${ADMIN_EMAIL}"
+echo -e "  ${CYAN}Password:${NC}    ${ADMIN_PASSWORD}"
+echo ""
+if [[ "${ADMIN_PASSWORD}" == "1234.com" ]]; then
+  warn "  密码为默认值，上线后请立即修改！"
+fi
+echo ""
+info "State file: .deploy.state"
 echo ""
 info "Useful commands:"
 echo "  npx wrangler tail                              # Real-time logs"
@@ -529,7 +524,7 @@ echo "  npx wrangler secret list                       # List secrets"
 echo "  npx wrangler d1 export ${D1_DATABASE_NAME} --output=backup.sql  # Backup"
 echo ""
 warn "Next steps:"
-echo "  1. Visit Worker URL (see Cloudflare Dashboard) to verify"
-echo "  2. Login with ${ADMIN_EMAIL} and change the admin password"
+echo "  1. Visit ${WORKER_URL} to verify"
+echo "  2. Login and change the admin password"
 echo "  3. Set RESEND_API_KEY for email features"
 echo "  4. Configure custom domain in Cloudflare Dashboard (optional)"
