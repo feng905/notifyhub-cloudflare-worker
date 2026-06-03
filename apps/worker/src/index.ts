@@ -36,13 +36,20 @@ app.use('*', async (c, next) => {
 app.use('/api/*', async (c, next) => {
   const corsMiddleware = cors({
     origin: (origin) => {
-      // 开发环境允许 localhost:3000
-      if (origin && (origin.includes('localhost:3000') || origin.includes('127.0.0.1:3000'))) {
+      // 无 origin 头（同域请求 / 服务端调用）直接放行
+      if (!origin) return '*';
+      // 开发环境允许 localhost
+      if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
         return origin;
       }
-      // 生产环境根据 APP_URL 判断
+      // 生产环境：同域部署时 origin 与 Worker URL 一致
       const appUrl = c.env.APP_URL;
-      if (origin === appUrl) {
+      if (appUrl && origin === appUrl) {
+        return origin;
+      }
+      // 同域部署兜底：允许与当前请求 host 一致的 origin
+      const requestUrl = new URL(c.req.url);
+      if (new URL(origin).host === requestUrl.host) {
         return origin;
       }
       return '';
