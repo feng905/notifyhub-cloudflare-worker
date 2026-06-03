@@ -166,21 +166,6 @@ ask_secret() {
   fi
 }
 
-# 询问是否覆盖已存在资源
-ask_overwrite() {
-  local resource_type="$1" resource_name="$2"
-  if [[ "${FORCE}" == "true" ]]; then
-    warn "Force mode: will recreate ${resource_type} '${resource_name}'"
-    return 0
-  fi
-  echo -e "${YELLOW}${resource_type} '${resource_name}' already exists.${NC}"
-  read -rp "$(echo -e "  Reuse existing? [Y/n]: ")" choice
-  choice="${choice:-Y}"
-  if [[ "${choice}" =~ ^[Yy] ]]; then
-    return 1  # 不覆盖
-  fi
-  return 0  # 覆盖
-}
 
 # 保存 state 文件
 save_state() {
@@ -343,53 +328,34 @@ info "Using Cloudflare Account ID: ${CLOUDFLARE_ACCOUNT_ID}"
 step "3/7 Provisioning Cloudflare resources"
 
 # ---- D1 数据库 ----
-D1_EXISTS=false
+# 已有 state 中的 ID → 直接复用
 if [[ -n "${D1_DATABASE_ID}" ]]; then
-  D1_EXISTS=true
-  info "D1 database '${D1_DATABASE_NAME}' found in state: ${D1_DATABASE_ID}"
-  if ask_overwrite "D1 database" "${D1_DATABASE_NAME}"; then
-    D1_EXISTS=false
-    D1_DATABASE_ID=""
-    warn "Will create new D1 database (old one remains in Cloudflare, delete manually if needed)"
-  fi
-fi
-
-if [[ "${D1_EXISTS}" == "false" ]]; then
-  # 从 wrangler d1 list 输出中查找同名数据库
+  success "D1 database from state: ${D1_DATABASE_ID}"
+else
+  # 从 wrangler d1 list 查找同名数据库
   info "Searching for existing D1 database '${D1_DATABASE_NAME}'..."
-  D1_LIST_OUTPUT="$(npx wrangler d1 list 2>&1 || true)"
-  EXISTING_D1_ID="$(echo "${D1_LIST_OUTPUT}" \
+  EXISTING_D1_ID="$(npx wrangler d1 list 2>&1 \
     | grep "${D1_DATABASE_NAME}" \
     | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' \
     | head -1 || true)"
 
   if [[ -n "${EXISTING_D1_ID}" ]]; then
-    info "D1 database '${D1_DATABASE_NAME}' already exists (ID: ${EXISTING_D1_ID})"
-    if ! ask_overwrite "D1 database" "${D1_DATABASE_NAME}"; then
-      D1_DATABASE_ID="${EXISTING_D1_ID}"
-      D1_EXISTS=true
-      success "Reusing existing D1: ${D1_DATABASE_ID}"
-    fi
-  fi
-
-  # 尝试创建，如果已存在则从列表中提取 ID
-  if [[ "${D1_EXISTS}" == "false" ]]; then
+    D1_DATABASE_ID="${EXISTING_D1_ID}"
+    success "Reusing existing D1: ${D1_DATABASE_NAME} → ${D1_DATABASE_ID}"
+  else
     info "Creating D1 database: ${D1_DATABASE_NAME}..."
     D1_CREATE_OUTPUT="$(npx wrangler d1 create "${D1_DATABASE_NAME}" 2>&1 || true)"
-
     if echo "${D1_CREATE_OUTPUT}" | grep -qi "already exists"; then
-      warn "D1 database '${D1_DATABASE_NAME}' already exists on Cloudflare"
-      # 从列表中提取 ID
-      if [[ -z "${EXISTING_D1_ID}" ]]; then
-        EXISTING_D1_ID="$(echo "${D1_LIST_OUTPUT}" \
-          | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' \
-          | head -1 || true)"
-      fi
+      # 创建也报已存在，再从列表提取
+      EXISTING_D1_ID="$(npx wrangler d1 list 2>&1 \
+        | grep "${D1_DATABASE_NAME}" \
+        | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' \
+        | head -1 || true)"
       if [[ -n "${EXISTING_D1_ID}" ]]; then
         D1_DATABASE_ID="${EXISTING_D1_ID}"
         success "Using existing D1: ${D1_DATABASE_ID}"
       else
-        error "Database exists but could not extract ID. Set D1_DATABASE_ID manually in .deploy.state"
+        error "Database exists but could not extract ID. Set D1_DATABASE_ID manually"
       fi
     else
       D1_DATABASE_ID="$(echo "${D1_CREATE_OUTPUT}" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -1 || true)"
@@ -402,54 +368,34 @@ if [[ "${D1_EXISTS}" == "false" ]]; then
 fi
 
 # ---- KV 命名空间 ----
-KV_EXISTS=false
+# 已有 state 中的 ID → 直接复用
 if [[ -n "${KV_NAMESPACE_ID}" ]]; then
-  KV_EXISTS=true
-  info "KV namespace '${KV_NAMESPACE_TITLE}' found in state: ${KV_NAMESPACE_ID}"
-  if ask_overwrite "KV namespace" "${KV_NAMESPACE_TITLE}"; then
-    KV_EXISTS=false
-    KV_NAMESPACE_ID=""
-    warn "Will create new KV namespace (old one remains in Cloudflare)"
-  fi
-fi
-
-if [[ "${KV_EXISTS}" == "false" ]]; then
-  # 检查同名 KV 是否已存在
-  EXISTING_KV_ID="$(npx wrangler kv:namespace list 2>/dev/null \
-    | python3 -c "
-import sys, json
-for ns in json.load(sys.stdin):
-  if ns.get('title','') == '${KV_NAMESPACE_TITLE}':
-    print(ns['id'])
-    break
-" 2>/dev/null || true)"
+  success "KV namespace from state: ${KV_NAMESPACE_ID}"
+else
+  # 从 wrangler kv namespace list 输出中提取同名 KV 的 ID
+  # 输出格式: { "id": "xxx", "title": "yyy", ... }
+  EXISTING_KV_ID="$(npx wrangler kv namespace list 2>&1 \
+    | grep -A1 '"title"' \
+    | grep -B1 "${KV_NAMESPACE_TITLE}" \
+    | grep '"id"' \
+    | grep -oE '[0-9a-f]{32}' \
+    | head -1 || true)"
 
   if [[ -n "${EXISTING_KV_ID}" ]]; then
-    info "KV namespace '${KV_NAMESPACE_TITLE}' already exists (ID: ${EXISTING_KV_ID})"
-    if ! ask_overwrite "KV namespace" "${KV_NAMESPACE_TITLE}"; then
-      KV_NAMESPACE_ID="${EXISTING_KV_ID}"
-      KV_EXISTS=true
-      success "Reusing existing KV: ${KV_NAMESPACE_ID}"
-    fi
-  fi
-
-  if [[ "${KV_EXISTS}" == "false" ]]; then
+    KV_NAMESPACE_ID="${EXISTING_KV_ID}"
+    success "Reusing existing KV: ${KV_NAMESPACE_TITLE} → ${KV_NAMESPACE_ID}"
+  else
     info "Creating KV namespace: ${KV_NAMESPACE_TITLE}..."
     KV_OUTPUT="$(npx wrangler kv:namespace create "${KV_NAMESPACE_TITLE}" 2>&1 || true)"
 
     if echo "${KV_OUTPUT}" | grep -qi "already exist"; then
-      warn "KV namespace '${KV_NAMESPACE_TITLE}' already exists"
-      # 从列表中提取 ID
-      if [[ -z "${EXISTING_KV_ID}" ]]; then
-        EXISTING_KV_ID="$(npx wrangler kv:namespace list 2>/dev/null \
-          | python3 -c "
-import sys, json
-for ns in json.load(sys.stdin):
-  if ns.get('title','') == '${KV_NAMESPACE_TITLE}':
-    print(ns['id'])
-    break
-" 2>/dev/null || true)"
-      fi
+      # 创建时也报已存在，再尝试一次提取
+      EXISTING_KV_ID="$(npx wrangler kv namespace list 2>&1 \
+        | grep -A1 '"title"' \
+        | grep -B1 "${KV_NAMESPACE_TITLE}" \
+        | grep '"id"' \
+        | grep -oE '[0-9a-f]{32}' \
+        | head -1 || true)"
       if [[ -n "${EXISTING_KV_ID}" ]]; then
         KV_NAMESPACE_ID="${EXISTING_KV_ID}"
         success "Using existing KV: ${KV_NAMESPACE_ID}"
@@ -457,10 +403,8 @@ for ns in json.load(sys.stdin):
         error "KV namespace exists but could not extract ID. Set KV_NAMESPACE_ID manually"
       fi
     else
-      KV_NAMESPACE_ID="$(echo "${KV_OUTPUT}" | grep -oE '[0-9a-f]{32,}' | head -1 || true)"
-      if [[ -z "${KV_NAMESPACE_ID}" ]]; then
-        KV_NAMESPACE_ID="$(echo "${KV_OUTPUT}" | grep -oE '"id"[[:space:]]*=[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)".*/\1/' || true)"
-      fi
+      # 从创建输出中提取新 ID
+      KV_NAMESPACE_ID="$(echo "${KV_OUTPUT}" | grep -oE '[0-9a-f]{32}' | head -1 || true)"
       if [[ -z "${KV_NAMESPACE_ID}" ]]; then
         error "Failed to create KV namespace. Output:\n${KV_OUTPUT}"
       fi
@@ -515,20 +459,11 @@ success "Config activated"
 step "5/7 Migrating database"
 cd "${WORKER_DIR}"
 
-# 检查线上数据库是否已有表（注意 --remote 指定线上数据库）
-EXISTING_TABLES="$(npx wrangler d1 execute "${D1_DATABASE_NAME}" --remote \
-  --command="SELECT count(*) as cnt FROM sqlite_master WHERE type='table'" \
-  2>/dev/null | grep -oE '[0-9]+' | head -1 || echo "0")"
-
-if [[ "${EXISTING_TABLES}" -gt 0 ]]; then
-  info "Remote database already has ${EXISTING_TABLES} tables — skipping migration"
-  info "To force re-migration, drop tables manually or use a new database"
-else
-  info "Running initial migration on remote database..."
-  npx wrangler d1 execute "${D1_DATABASE_NAME}" --remote \
-    --file="${SCRIPT_DIR}/packages/db/migrations/0001_initial.sql"
-  success "Migration applied"
-fi
+# 迁移 SQL 使用 IF NOT EXISTS / INSERT OR IGNORE，幂等安全，直接执行
+info "Running migration on remote database..."
+npx wrangler d1 execute "${D1_DATABASE_NAME}" --remote \
+  --file="${SCRIPT_DIR}/packages/db/migrations/0001_initial.sql"
+success "Migration applied"
 
 # 管理员信息（数据库迁移时已预置默认管理员）
 echo ""
@@ -553,8 +488,9 @@ else
   step "6/7 Building frontend (static export)"
   cd "${WEB_DIR}"
 
-  info "Building Next.js static export..."
-  pnpm build
+  # 同域部署：NEXT_PUBLIC_API_URL 留空，前端使用相对路径请求 API
+  info "Building Next.js static export (same-origin, relative API path)..."
+  NEXT_PUBLIC_API_URL= pnpm build
 
   # 复制静态资源到 Worker 的 .assets 目录
   ASSETS_DIR="${WORKER_DIR}/.assets"
