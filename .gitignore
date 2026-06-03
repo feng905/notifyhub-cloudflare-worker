@@ -18,3 +18,5 @@ apps/worker/wrangler.local.toml
 
 # Built frontend assets (copied from apps/web/out)
 apps/worker/.assets/
+
+apps/web/out/

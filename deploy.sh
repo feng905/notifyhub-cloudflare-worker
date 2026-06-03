@@ -69,10 +69,8 @@ KV_NAMESPACE_ID="${KV_NAMESPACE_ID:-}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-}"
 RESEND_FROM_EMAIL="${RESEND_FROM_EMAIL:-}"
 RESEND_FROM_NAME="${RESEND_FROM_NAME:-NotifyHub}"
-APP_URL="${APP_URL:-}"
-NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-}"
 
-# 敏感变量（仅通过 wrangler secret 管理）
+# 敏感变量（直接写入 wrangler.toml [vars] 或通过 wrangler secret 管理）
 JWT_SECRET="${JWT_SECRET:-}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 RESEND_API_KEY="${RESEND_API_KEY:-}"
@@ -114,8 +112,6 @@ for arg in "$@"; do
       echo "  ADMIN_EMAIL         Admin login email"
       echo "  RESEND_FROM_EMAIL   Sender email for Resend"
       echo "  RESEND_FROM_NAME    Sender display name"
-      echo "  APP_URL             Frontend production URL"
-      echo "  NEXT_PUBLIC_API_URL Worker API URL exposed to frontend"
       echo "  JWT_SECRET          Auto-generated if not set"
       echo "  ADMIN_PASSWORD      Auto-generated if not set"
       echo "  RESEND_API_KEY      Resend API key"
@@ -202,8 +198,6 @@ KV_NAMESPACE_ID="${KV_NAMESPACE_ID}"
 QUEUE_NAME="${QUEUE_NAME}"
 PAGES_PROJECT="${PAGES_PROJECT}"
 ADMIN_EMAIL="${ADMIN_EMAIL}"
-APP_URL="${APP_URL}"
-NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL}"
 EOF
   success "State saved to ${STATE_FILE}"
 }
@@ -244,8 +238,6 @@ echo ""
 ask "Admin email" ADMIN_EMAIL "admin@example.com"
 ask "Resend from email" RESEND_FROM_EMAIL "notify@yourdomain.com"
 ask "Resend from name" RESEND_FROM_NAME "NotifyHub"
-ask "App URL (frontend)" APP_URL "https://yourdomain.com"
-ask "Next public API URL" NEXT_PUBLIC_API_URL "https://api.yourdomain.com"
 
 # 自动生成密钥（如果未设置）
 JWT_SECRET="${JWT_SECRET:-$(generate_hex_key)}"
@@ -253,9 +245,8 @@ ADMIN_PASSWORD="${ADMIN_PASSWORD:-1234.com}"
 success "JWT_SECRET auto-generated (64 hex chars)"
 
 echo ""
-info "Secrets will be set via 'wrangler secret put' — NOT written to files"
-info "You can manually set RESEND_API_KEY later:"
-echo "  cd apps/worker && echo 're_xxx' | npx wrangler secret put RESEND_API_KEY"
+info "All sensitive values (JWT_SECRET, ADMIN_PASSWORD, RESEND_API_KEY) are written to wrangler.toml [vars]"
+info "You can also set RESEND_API_KEY via wrangler secret: echo 're_xxx' | npx wrangler secret put RESEND_API_KEY"
 echo ""
 
 # ============================================================
@@ -271,11 +262,9 @@ echo -e "  KV_NAMESPACE_ID     = ${KV_NAMESPACE_ID:-(auto detect / create)}"
 echo -e "  QUEUE_NAME          = ${QUEUE_NAME}"
 echo -e "  PAGES_PROJECT       = ${PAGES_PROJECT}"
 echo -e "  ADMIN_EMAIL         = ${ADMIN_EMAIL}"
-echo -e "  APP_URL             = ${APP_URL}"
-echo -e "  NEXT_PUBLIC_API_URL = ${NEXT_PUBLIC_API_URL}"
-echo -e "  JWT_SECRET          = **** (auto)"
-echo -e "  ADMIN_PASSWORD      = **** (auto)"
-echo -e "  RESEND_API_KEY      = (set via wrangler secret)"
+echo -e "  JWT_SECRET          = **** (in wrangler.toml [vars])"
+echo -e "  ADMIN_PASSWORD      = **** (in wrangler.toml [vars])"
+echo -e "  RESEND_API_KEY      = (in wrangler.toml [vars] or set via secret)"
 echo -e "${CYAN}─────────────────────────────────────────────${NC}"
 echo ""
 
@@ -509,7 +498,6 @@ sed \
   -e "s|{{ADMIN_PASSWORD}}|${ADMIN_PASSWORD}|g" \
   -e "s|{{RESEND_FROM_EMAIL}}|${RESEND_FROM_EMAIL}|g" \
   -e "s|{{RESEND_FROM_NAME}}|${RESEND_FROM_NAME}|g" \
-  -e "s|{{APP_URL}}|${APP_URL}|g" \
   -e "s|{{D1_DATABASE_NAME}}|${D1_DATABASE_NAME}|g" \
   -e "s|{{D1_DATABASE_ID}}|${D1_DATABASE_ID}|g" \
   -e "s|{{KV_NAMESPACE_ID}}|${KV_NAMESPACE_ID}|g" \
@@ -517,19 +505,14 @@ sed \
   "${WORKER_TEMPLATE}" > "${WORKER_CONFIG}"
 success "Generated: $(basename "${WORKER_CONFIG}")"
 
-sed \
-  -e "s|{{NEXT_PUBLIC_API_URL}}|${NEXT_PUBLIC_API_URL}|g" \
-  "${WEB_ENV_TEMPLATE}" > "${WEB_ENV_FILE}"
-success "Generated: $(basename "${WEB_ENV_FILE}")"
-
 cp "${WORKER_CONFIG}" "${WORKER_DIR}/wrangler.toml"
-cp "${WEB_ENV_FILE}" "${WEB_DIR}/.env.local"
+# 前端使用相对路径请求 API（同域部署），无需 NEXT_PUBLIC_API_URL
 success "Config activated"
 
 # ============================================================
-# Step 5: 数据库迁移 + Secrets
+# Step 5: 数据库迁移
 # ============================================================
-step "5/7 Migrating database & setting secrets"
+step "5/7 Migrating database"
 cd "${WORKER_DIR}"
 
 # 检查线上数据库是否已有表（注意 --remote 指定线上数据库）
@@ -547,21 +530,6 @@ else
   success "Migration applied"
 fi
 
-# 设置 Secrets
-echo "${JWT_SECRET}" | npx wrangler secret put JWT_SECRET
-success "Secret set: JWT_SECRET"
-
-echo "${ADMIN_PASSWORD}" | npx wrangler secret put ADMIN_PASSWORD
-success "Secret set: ADMIN_PASSWORD"
-
-if [[ -n "${RESEND_API_KEY}" ]]; then
-  echo "${RESEND_API_KEY}" | npx wrangler secret put RESEND_API_KEY
-  success "Secret set: RESEND_API_KEY"
-else
-  warn "RESEND_API_KEY not set. Email features will be disabled."
-  warn "Set it later: echo 're_xxx' | npx wrangler secret put RESEND_API_KEY"
-fi
-
 # 管理员信息（数据库迁移时已预置默认管理员）
 echo ""
 info "════════════════════════════════════════"
@@ -572,7 +540,7 @@ info "  Email:    ${ADMIN_EMAIL}"
 if [[ "${ADMIN_PASSWORD}" == "1234.com" ]]; then
   warn "  密码为默认值 (1234.com)，上线后请立即通过页面修改！"
 else
-  info "  Password: (已自定义，通过 wrangler secret 设置)"
+  info "  Password: (已自定义)"
 fi
 echo ""
 
@@ -603,25 +571,8 @@ cd "${WORKER_DIR}"
 npx wrangler deploy
 success "Worker deployed (API + frontend)"
 
-info "Verifying deployment..."
-sleep 5
-HEALTH_URL="${NEXT_PUBLIC_API_URL}/api/health"
-HEALTH_RESP="$(curl -sf "${HEALTH_URL}" 2>/dev/null || echo '{"error":"unreachable"}')"
-if echo "${HEALTH_RESP}" | grep -q '"status":"ok"'; then
-  success "API health check passed: ${HEALTH_URL}"
-else
-  warn "Health check returned: ${HEALTH_RESP}"
-  warn "May still be propagating. Verify: curl ${HEALTH_URL}"
-fi
-
-# 检查前端是否可访问
-FRONTEND_RESP="$(curl -sf "${NEXT_PUBLIC_API_URL}" 2>/dev/null || echo '')"
-if echo "${FRONTEND_RESP}" | grep -qi "html"; then
-  success "Frontend served from: ${NEXT_PUBLIC_API_URL}"
-else
-  warn "Frontend not yet accessible at ${NEXT_PUBLIC_API_URL}"
-  warn "May still be propagating. Check in browser."
-fi
+info "Worker URL: https://${WORKER_NAME}.<your-subdomain>.workers.dev"
+info "Check Cloudflare Dashboard → Workers & Pages → ${WORKER_NAME} for exact URL"
 
 # ============================================================
 # 完成
@@ -631,7 +582,7 @@ success "═══════════════════════�
 success "  Deployment complete!"
 success "════════════════════════════════════════"
 echo ""
-info "  URL:          ${NEXT_PUBLIC_API_URL} (API + Frontend)"
+info "  Worker:       ${WORKER_NAME}"
 info "  Admin Email:  ${ADMIN_EMAIL}"
 info "  Admin Pass:   1234.com (默认值 — 上线后请立即修改！)"
 info "  State file:   .deploy.state"
@@ -642,7 +593,7 @@ echo "  npx wrangler secret list                       # List secrets"
 echo "  npx wrangler d1 export ${D1_DATABASE_NAME} --output=backup.sql  # Backup"
 echo ""
 warn "Next steps:"
-echo "  1. Verify ${APP_URL} loads correctly"
+echo "  1. Visit Worker URL (see Cloudflare Dashboard) to verify"
 echo "  2. Login with ${ADMIN_EMAIL} and change the admin password"
 echo "  3. Set RESEND_API_KEY for email features"
 echo "  4. Configure custom domain in Cloudflare Dashboard (optional)"
