@@ -444,7 +444,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 [vars]
 # 这些是非敏感配置，可以写在 vars 中
 ADMIN_EMAIL = "admin@example.com"
-RESEND_FROM_EMAIL = "notify@yourdomain.com"
+RESEND_FROM_EMAIL = "notify@example.com"
 RESEND_FROM_NAME = "NotifyHub"
 APP_URL = "https://yourdomain.com"
 # JWT_SECRET, ADMIN_PASSWORD, RESEND_API_KEY 通过 secret 管理
