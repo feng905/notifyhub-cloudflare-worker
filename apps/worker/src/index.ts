@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { AppEnv } from './types/env';
 import { errorHandler } from './middleware/error-handler';
+import { success } from './utils/response';
 import { AdminService } from './services/admin.service';
 import { handleCron } from './workers/cron';
 import { handleQueue } from './workers/queue';
@@ -68,6 +69,12 @@ app.onError(errorHandler);
 // 健康检查
 app.get('/api/health', (c) => {
   return c.json({ code: 0, data: { status: 'ok', timestamp: new Date().toISOString() }, message: 'OK' });
+});
+
+// 公开设置（无需鉴权）
+app.get('/api/settings/public', async (c) => {
+  const result = await AdminService.getPublicSettings(c.env);
+  return c.json(success(result.data, result.message));
 });
 
 // 挂载路由

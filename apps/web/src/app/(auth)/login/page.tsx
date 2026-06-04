@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -14,6 +14,7 @@ import { useToast } from "@/lib/hooks";
 import { useAuthStore } from "@/stores/auth-store";
 import { login } from "@/lib/auth";
 import { Bell } from "lucide-react";
+import api from "@/lib/api";
 
 const loginSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
@@ -27,6 +28,20 @@ export default function LoginPage() {
   const { toast } = useToast();
   const { setUser } = useAuthStore();
   const [isLoading, setIsLoading] = useState(false);
+  const [allowRegister, setAllowRegister] = useState(true);
+
+  useEffect(() => {
+    api.get("/api/settings/public")
+      .then((res) => {
+        const settings = res.data.data || {};
+        // 默认允许注册，只有明确设为 'false' 才关闭
+        setAllowRegister(settings.allow_registration !== "false");
+      })
+      .catch(() => {
+        // 获取失败时默认允许注册
+        setAllowRegister(true);
+      });
+  }, []);
 
   const {
     register,
@@ -103,14 +118,16 @@ export default function LoginPage() {
           </Button>
         </form>
       </CardContent>
-      <CardFooter className="justify-center">
-        <p className="text-sm text-muted-foreground">
-          还没有账号？{" "}
-          <Link href="/register" className="text-primary hover:underline">
-            注册账号
-          </Link>
-        </p>
-      </CardFooter>
+      {allowRegister && (
+        <CardFooter className="justify-center">
+          <p className="text-sm text-muted-foreground">
+            还没有账号？{" "}
+            <Link href="/register" className="text-primary hover:underline">
+              注册账号
+            </Link>
+          </p>
+        </CardFooter>
+      )}
     </Card>
   );
 }

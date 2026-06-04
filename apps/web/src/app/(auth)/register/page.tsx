@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { useToast } from "@/lib/hooks";
 import { useAuthStore } from "@/stores/auth-store";
 import { register as registerUser, sendCode } from "@/lib/auth";
+import api from "@/lib/api";
 import { Bell } from "lucide-react";
 
 const registerSchema = z
@@ -36,6 +37,21 @@ export default function RegisterPage() {
   const { setUser } = useAuthStore();
   const [isLoading, setIsLoading] = useState(false);
   const [codeCooldown, setCodeCooldown] = useState(0);
+
+  // 检查是否允许注册，不允许则跳转登录页
+  useEffect(() => {
+    api.get("/api/settings/public")
+      .then((res) => {
+        const settings = res.data.data || {};
+        if (settings.allow_registration === "false") {
+          toast({ variant: "destructive", title: "注册功能已关闭" });
+          router.replace("/login");
+        }
+      })
+      .catch(() => {
+        // 获取失败时允许继续
+      });
+  }, [router, toast]);
 
   useEffect(() => {
     if (codeCooldown <= 0) return;

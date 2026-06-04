@@ -192,6 +192,29 @@ export const AdminService = {
   },
 
   /**
+   * 获取公开设置（无需鉴权）
+   */
+  async getPublicSettings(c: AppEnv['Bindings']): Promise<{
+    code: number;
+    message: string;
+    data?: Record<string, string>;
+  }> {
+    const keys = ['allow_registration'];
+    const results = await c.DB.prepare(
+      `SELECT key, value FROM system_settings WHERE key IN (${keys.map(() => '?').join(', ')})`
+    )
+      .bind(...keys)
+      .all<{ key: string; value: string }>();
+
+    const settings: Record<string, string> = {};
+    for (const row of results.results || []) {
+      settings[row.key] = row.value;
+    }
+
+    return { code: ErrorCodes.SUCCESS, message: '获取成功', data: settings };
+  },
+
+  /**
    * 获取系统设置
    */
   async getSettings(c: AppEnv['Bindings']): Promise<{
