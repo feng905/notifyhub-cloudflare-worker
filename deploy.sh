@@ -70,7 +70,7 @@ ADMIN_EMAIL="${ADMIN_EMAIL:-}"
 RESEND_FROM_EMAIL="${RESEND_FROM_EMAIL:-}"
 RESEND_FROM_NAME="${RESEND_FROM_NAME:-NotifyHub}"
 
-# 敏感变量（直接写入 wrangler.toml [vars] 或通过 wrangler secret 管理）
+# 敏感变量（通过 wrangler secret 管理，不在 toml 中明文存储）
 JWT_SECRET="${JWT_SECRET:-}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 RESEND_API_KEY="${RESEND_API_KEY:-}"
@@ -228,10 +228,11 @@ ask "Resend from name" RESEND_FROM_NAME "NotifyHub"
 JWT_SECRET="${JWT_SECRET:-$(generate_hex_key)}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-1234.com}"
 success "JWT_SECRET auto-generated (64 hex chars)"
+info "Sensitive values will be set via 'wrangler secret put' after deploy"
 
 echo ""
-info "All sensitive values (JWT_SECRET, ADMIN_PASSWORD, RESEND_API_KEY) are written to wrangler.toml [vars]"
-info "You can also set RESEND_API_KEY via wrangler secret: echo 're_xxx' | npx wrangler secret put RESEND_API_KEY"
+info "Sensitive values (JWT_SECRET, ADMIN_PASSWORD, RESEND_API_KEY) will be set as Cloudflare secrets"
+info "They will show as encrypted in the Cloudflare dashboard"
 echo ""
 
 # ============================================================
@@ -247,9 +248,9 @@ echo -e "  KV_NAMESPACE_ID     = ${KV_NAMESPACE_ID:-(auto detect / create)}"
 echo -e "  QUEUE_NAME          = ${QUEUE_NAME}"
 echo -e "  PAGES_PROJECT       = ${PAGES_PROJECT}"
 echo -e "  ADMIN_EMAIL         = ${ADMIN_EMAIL}"
-echo -e "  JWT_SECRET          = **** (in wrangler.toml [vars])"
-echo -e "  ADMIN_PASSWORD      = **** (in wrangler.toml [vars])"
-echo -e "  RESEND_API_KEY      = (in wrangler.toml [vars] or set via secret)"
+echo -e "  JWT_SECRET          = **** (wrangler secret)"
+echo -e "  ADMIN_PASSWORD      = **** (wrangler secret)"
+echo -e "  RESEND_API_KEY      = (wrangler secret, if set)"
 echo -e "${CYAN}─────────────────────────────────────────────${NC}"
 echo ""
 
@@ -423,9 +424,8 @@ step "4/7 Generating configuration files"
 sed \
   -e "s|{{CLOUDFLARE_ACCOUNT_ID}}|${CLOUDFLARE_ACCOUNT_ID}|g" \
   -e "s|{{WORKER_NAME}}|${WORKER_NAME}|g" \
-  -e "s|{{JWT_SECRET}}|${JWT_SECRET}|g" \
   -e "s|{{ADMIN_EMAIL}}|${ADMIN_EMAIL}|g" \
-  -e "s|{{ADMIN_PASSWORD}}|${ADMIN_PASSWORD}|g" \
+  -e "s|{{APP_URL}}|${APP_URL:-}|g" \
   -e "s|{{RESEND_FROM_EMAIL}}|${RESEND_FROM_EMAIL}|g" \
   -e "s|{{RESEND_FROM_NAME}}|${RESEND_FROM_NAME}|g" \
   -e "s|{{D1_DATABASE_NAME}}|${D1_DATABASE_NAME}|g" \
@@ -494,6 +494,25 @@ DEPLOY_OUTPUT="$(npx wrangler deploy 2>&1 || true)"
 echo "${DEPLOY_OUTPUT}"
 success "Worker deployed (API + frontend)"
 
+# ---- 设置 Cloudflare Secrets ----
+step "Setting Cloudflare secrets (encrypted)"
+
+info "Setting JWT_SECRET..."
+echo "${JWT_SECRET}" | npx wrangler secret put JWT_SECRET 2>&1
+success "JWT_SECRET set (encrypted)"
+
+info "Setting ADMIN_PASSWORD..."
+echo "${ADMIN_PASSWORD}" | npx wrangler secret put ADMIN_PASSWORD 2>&1
+success "ADMIN_PASSWORD set (encrypted)"
+
+if [[ -n "${RESEND_API_KEY}" ]]; then
+  info "Setting RESEND_API_KEY..."
+  echo "${RESEND_API_KEY}" | npx wrangler secret put RESEND_API_KEY 2>&1
+  success "RESEND_API_KEY set (encrypted)"
+else
+  warn "RESEND_API_KEY not set. Set it later: echo 're_xxx' | npx wrangler secret put RESEND_API_KEY"
+fi
+
 # 从 wrangler deploy 输出中提取 URL
 WORKER_URL="$(echo "${DEPLOY_OUTPUT}" | grep -oE 'https://[a-z0-9_-]+\.workers\.dev' | head -1 || true)"
 if [[ -z "${WORKER_URL}" ]]; then
@@ -526,5 +545,9 @@ echo ""
 warn "Next steps:"
 echo "  1. Visit ${WORKER_URL} to verify"
 echo "  2. Login and change the admin password"
-echo "  3. Set RESEND_API_KEY for email features"
-echo "  4. Configure custom domain in Cloudflare Dashboard (optional)"
+echo "  3. Configure custom domain in Cloudflare Dashboard (optional)"
+echo ""
+info "Manage secrets:"
+echo "  npx wrangler secret list              # List all secrets (names only)"
+echo "  npx wrangler secret put SECRET_NAME   # Update a secret"
+echo "  npx wrangler secret delete SECRET_NAME # Remove a secret"

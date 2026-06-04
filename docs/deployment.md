@@ -134,8 +134,8 @@ npx wrangler d1 execute notifyhub-db --local --command="SELECT name FROM sqlite_
 [vars]
 JWT_SECRET = "dev_jwt_secret_change_in_production_32ch"  # 本地开发可随意，生产必须改
 ADMIN_EMAIL = "admin@example.com"                         # 管理员邮箱
-ADMIN_PASSWORD = "Admin123456!"                            # 管理员初始密码
-RESEND_FROM_EMAIL = "notify@yourdomain.com"               # 发件人邮箱
+ADMIN_PASSWORD = "1234.com"                            # 管理员初始密码
+RESEND_FROM_EMAIL = "notify@example.com"               # 发件人邮箱
 RESEND_FROM_NAME = "NotifyHub"                             # 发件人名称
 APP_URL = "http://localhost:3000"                          # 前端地址（用于 CORS + 重置密码链接）
 ```
@@ -443,7 +443,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```toml
 [vars]
 # 这些是非敏感配置，可以写在 vars 中
-ADMIN_EMAIL = "admin@yourdomain.com"
+ADMIN_EMAIL = "admin@example.com"
 RESEND_FROM_EMAIL = "notify@yourdomain.com"
 RESEND_FROM_NAME = "NotifyHub"
 APP_URL = "https://yourdomain.com"

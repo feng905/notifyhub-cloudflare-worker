@@ -9,8 +9,9 @@
 # 占位符说明:
 #   {{VAR}}        → 必填，脚本会从环境变量或交互式输入获取
 #
-# 敏感值 (JWT_SECRET / ADMIN_PASSWORD / RESEND_API_KEY) 也通过 [vars] 管理，
-# deploy.sh 自动生成随机密钥并写入。上线后建议改为 wrangler secret 管理。
+# 敏感值 (JWT_SECRET / ADMIN_PASSWORD / RESEND_API_KEY) 通过 wrangler secret 管理，
+# 部署后在 Cloudflare 面板上显示为加密值。
+# deploy.sh 会在部署后自动执行 wrangler secret put 设置这些值。
 #
 # ============================================================
 
@@ -20,11 +21,15 @@ compatibility_date = "2024-06-20"
 account_id = "{{CLOUDFLARE_ACCOUNT_ID}}"
 
 [vars]
-JWT_SECRET = "{{JWT_SECRET}}"
 ADMIN_EMAIL = "{{ADMIN_EMAIL}}"
-ADMIN_PASSWORD = "{{ADMIN_PASSWORD}}"
+APP_URL = "{{APP_URL}}"
 RESEND_FROM_EMAIL = "{{RESEND_FROM_EMAIL}}"
 RESEND_FROM_NAME = "{{RESEND_FROM_NAME}}"
+
+# 敏感值通过 wrangler secret 管理（不在 toml 中明文存储）:
+#   JWT_SECRET      → wrangler secret put JWT_SECRET
+#   ADMIN_PASSWORD  → wrangler secret put ADMIN_PASSWORD
+#   RESEND_API_KEY  → wrangler secret put RESEND_API_KEY
 
 [[d1_databases]]
 binding = "DB"

@@ -192,9 +192,7 @@ step "2/5 Generating local configuration"
 sed \
   -e "s|{{CLOUDFLARE_ACCOUNT_ID}}|${CLOUDFLARE_ACCOUNT_ID}|g" \
   -e "s|{{WORKER_NAME}}|${WORKER_NAME}|g" \
-  -e "s|{{JWT_SECRET}}|${JWT_SECRET}|g" \
   -e "s|{{ADMIN_EMAIL}}|${ADMIN_EMAIL}|g" \
-  -e "s|{{ADMIN_PASSWORD}}|${ADMIN_PASSWORD}|g" \
   -e "s|{{RESEND_FROM_EMAIL}}|${RESEND_FROM_EMAIL}|g" \
   -e "s|{{RESEND_FROM_NAME}}|${RESEND_FROM_NAME}|g" \
   -e "s|{{APP_URL}}|${APP_URL}|g" \
@@ -203,6 +201,19 @@ sed \
   -e "s|{{KV_NAMESPACE_ID}}|${KV_NAMESPACE_ID}|g" \
   -e "s|{{QUEUE_NAME}}|${QUEUE_NAME}|g" \
   "${WORKER_TEMPLATE}" > "${WORKER_CONFIG}"
+
+# 本地开发：将敏感值追加到 [vars]（Miniflare 不支持 wrangler secret）
+sed -i '' "/^\[vars\]/a\\
+JWT_SECRET = \"${JWT_SECRET}\"\\
+ADMIN_PASSWORD = \"${ADMIN_PASSWORD}\"
+" "${WORKER_CONFIG}"
+
+if [[ -n "${RESEND_API_KEY}" ]]; then
+  sed -i '' "/JWT_SECRET/a\\
+RESEND_API_KEY = \"${RESEND_API_KEY}\"
+" "${WORKER_CONFIG}"
+fi
+
 success "Generated: $(basename "${WORKER_CONFIG}")"
 
 sed \
