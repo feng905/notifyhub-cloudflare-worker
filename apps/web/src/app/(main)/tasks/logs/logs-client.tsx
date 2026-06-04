@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Table,
   TableBody,
@@ -20,7 +20,8 @@ import { Loader2, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function TaskLogsClient() {
-  const params = useParams();
+  const searchParams = useSearchParams();
+  const taskId = searchParams.get("id");
   const { toast } = useToast();
   const [runs, setRuns] = useState<TaskRunItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -30,9 +31,10 @@ export default function TaskLogsClient() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const fetchRuns = async () => {
+    if (!taskId) return;
     try {
       setLoading(true);
-      const res = await api.get(`/api/tasks/${params.id}/runs`, {
+      const res = await api.get(`/api/tasks/${taskId}/runs`, {
         params: { page, pageSize },
       });
       const data: PaginatedData<TaskRunItem> = res.data.data;
@@ -46,8 +48,12 @@ export default function TaskLogsClient() {
   };
 
   useEffect(() => {
+    if (!taskId) {
+      toast({ variant: "destructive", title: "缺少任务 ID" });
+      return;
+    }
     fetchRuns();
-  }, [page]);
+  }, [page, taskId]);
 
   if (loading && runs.length === 0) {
     return (

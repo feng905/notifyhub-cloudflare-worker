@@ -138,7 +138,7 @@ export default function RegisterPage() {
             <Input
               id="password"
               type="password"
-              placeholder="至少6个字符"
+              placeholder="至少8个字符"
               {...register("password")}
             />
             {errors.password && (

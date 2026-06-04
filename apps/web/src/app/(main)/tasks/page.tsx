@@ -193,12 +193,12 @@ export default function TasksPage() {
                     <TableCell>
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                          <Link href={`/tasks/${task.id}/logs`} title="执行日志">
+                          <Link href={`/tasks/logs?id=${task.id}`} title="执行日志">
                             <FileText className="h-4 w-4" />
                           </Link>
                         </Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                          <Link href={`/tasks/${task.id}/edit`} title="编辑">
+                          <Link href={`/tasks/edit?id=${task.id}`} title="编辑">
                             <Pencil className="h-4 w-4" />
                           </Link>
                         </Button>

@@ -105,7 +105,7 @@ export default function ChannelsPage() {
               key={channel.id}
               channel={channel}
               onEdit={(ch) => {
-                window.location.href = `/channels/${ch.id}/edit`;
+                window.location.href = `/channels/edit?id=${ch.id}`;
               }}
               onDelete={setDeleteChannel}
               onTest={setTestChannel}

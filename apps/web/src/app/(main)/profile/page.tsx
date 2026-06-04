@@ -21,9 +21,9 @@ const profileSchema = z.object({
 
 const passwordSchema = z
   .object({
-    oldPassword: z.string().min(6, "密码至少6个字符"),
-    newPassword: z.string().min(6, "密码至少6个字符"),
-    confirmPassword: z.string().min(6, "请确认密码"),
+    oldPassword: z.string().min(8, "密码至少8个字符"),
+    newPassword: z.string().min(8, "密码至少8个字符").max(32, "密码最长32个字符"),
+    confirmPassword: z.string().min(8, "请确认密码"),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: "两次输入的密码不一致",
@@ -89,7 +89,7 @@ export default function ProfilePage() {
       toast({
         variant: "destructive",
         title: "修改失败",
-        description: error.response?.data?.message || "旧密码可能不正确",
+        description: error.response?.data?.message || "请检查输入后重试",
       });
     } finally {
       setPasswordLoading(false);

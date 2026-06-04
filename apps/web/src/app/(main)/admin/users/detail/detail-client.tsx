@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,19 +12,26 @@ import { formatDate } from "@/lib/utils";
 import { ArrowLeft, Loader2 } from "lucide-react";
 
 export default function AdminUserDetailClient() {
-  const params = useParams();
+  const searchParams = useSearchParams();
+  const userId = searchParams.get("id");
   const router = useRouter();
   const { toast } = useToast();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!userId) {
+      toast({ variant: "destructive", title: "缺少用户 ID" });
+      router.push("/admin/users");
+      return;
+    }
+
     async function fetchData() {
       try {
         const res = await api.get("/api/admin/users", {
           params: { page: 1, pageSize: 1000 },
         });
-        const found = res.data.data.items.find((u: User) => u.id === params.id);
+        const found = res.data.data.items.find((u: User) => u.id === userId);
         if (!found) {
           toast({ variant: "destructive", title: "用户不存在" });
           router.push("/admin/users");
@@ -38,7 +45,7 @@ export default function AdminUserDetailClient() {
       }
     }
     fetchData();
-  }, [params.id, router, toast]);
+  }, [userId, router, toast]);
 
   if (loading) {
     return (

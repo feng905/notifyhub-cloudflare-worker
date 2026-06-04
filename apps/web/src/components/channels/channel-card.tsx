@@ -90,7 +90,7 @@ export function ChannelCard({ channel, onEdit, onDelete, onTest }: ChannelCardPr
           测试
         </Button>
         <Button variant="outline" size="sm" className="flex-1" asChild>
-          <Link href={`/channels/${channel.id}/edit`}>
+          <Link href={`/channels/edit?id=${channel.id}`}>
             <Pencil className="mr-1 h-3 w-3" />
             编辑
           </Link>

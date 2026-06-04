@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChannelForm } from "@/components/channels/channel-form";
 import { useToast } from "@/lib/hooks";
@@ -11,18 +11,25 @@ import { Loader2 } from "lucide-react";
 
 export default function EditChannelClient() {
   const router = useRouter();
-  const params = useParams();
+  const searchParams = useSearchParams();
+  const channelId = searchParams.get("id");
   const { toast } = useToast();
   const [channel, setChannel] = useState<ChannelItem | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
 
   useEffect(() => {
+    if (!channelId) {
+      toast({ variant: "destructive", title: "缺少渠道 ID" });
+      router.push("/channels");
+      return;
+    }
+
     async function fetchChannel() {
       try {
         const res = await api.get(`/api/channels`);
         const channels: ChannelItem[] = res.data.data || [];
-        const found = channels.find((c) => c.id === params.id);
+        const found = channels.find((c) => c.id === channelId);
         if (!found) {
           toast({ variant: "destructive", title: "渠道不存在" });
           router.push("/channels");
@@ -37,7 +44,7 @@ export default function EditChannelClient() {
       }
     }
     fetchChannel();
-  }, [params.id, router, toast]);
+  }, [channelId, router, toast]);
 
   const handleSubmit = async (data: {
     name: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { TaskForm } from "@/components/tasks/task-form";
 import { useToast } from "@/lib/hooks";
@@ -11,18 +11,25 @@ import { Loader2 } from "lucide-react";
 
 export default function EditTaskClient() {
   const router = useRouter();
-  const params = useParams();
+  const searchParams = useSearchParams();
+  const taskId = searchParams.get("id");
   const { toast } = useToast();
   const [task, setTask] = useState<TaskItem | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
 
   useEffect(() => {
+    if (!taskId) {
+      toast({ variant: "destructive", title: "缺少任务 ID" });
+      router.push("/tasks");
+      return;
+    }
+
     async function fetchTask() {
       try {
         const res = await api.get("/api/tasks", { params: { page: 1, pageSize: 1000 } });
         const items: TaskItem[] = res.data.data.items || [];
-        const found = items.find((t) => t.id === params.id);
+        const found = items.find((t) => t.id === taskId);
         if (!found) {
           toast({ variant: "destructive", title: "任务不存在" });
           router.push("/tasks");
@@ -37,7 +44,7 @@ export default function EditTaskClient() {
       }
     }
     fetchTask();
-  }, [params.id, router, toast]);
+  }, [taskId, router, toast]);
 
   const handleSubmit = async (data: {
     name: string;
